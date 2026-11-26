@@ -2,14 +2,42 @@
  * app/admin/page.tsx  ->  /admin
  * Dashboard con metricas de la semana actual.
  */
+import Link from "next/link";
 import { type ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
 import { getMondayUTC } from "@/lib/validaciones";
 
 export const metadata = { title: "Dashboard | Admin Coliman" };
 
-export default async function AdminDashboard() {
-  const semana = getMondayUTC();
+type DashboardProps = {
+  searchParams: Promise<{ semana?: string }>;
+};
+
+function formatPeriodDate(date: Date) {
+  return new Intl.DateTimeFormat("es-MX", {
+    day: "2-digit",
+    month: "short",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+export default async function AdminDashboard({ searchParams }: DashboardProps) {
+  const query = await searchParams;
+  const semanaActual = getMondayUTC();
+  const semanaSolicitada = query.semana
+    ? new Date(`${query.semana}T00:00:00Z`)
+    : semanaActual;
+  const semana = Number.isNaN(semanaSolicitada.getTime())
+    ? semanaActual
+    : getMondayUTC(semanaSolicitada);
+
+  const anterior = new Date(semana);
+  anterior.setUTCDate(anterior.getUTCDate() - 7);
+  const siguiente = new Date(semana);
+  siguiente.setUTCDate(siguiente.getUTCDate() + 7);
+  const esPeriodoActual = semana.getTime() === semanaActual.getTime();
+  const finSemana = new Date(semana);
+  finSemana.setUTCDate(finSemana.getUTCDate() + 6);
 
   const [
     totalPedidos,
@@ -60,12 +88,36 @@ export default async function AdminDashboard() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-gray-900">Dashboard</h1>
-          <p className="mt-0.5 text-sm text-gray-400">
-            Semana del {semana.toISOString().slice(0, 10)}
-          </p>
+          <div className="mt-1 flex items-center gap-2">
+            <Link
+              href={`/admin?semana=${anterior.toISOString().slice(0, 10)}`}
+              className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              aria-label="Periodo anterior"
+            >
+              ←
+            </Link>
+            <p className="text-sm text-gray-500">
+              {formatPeriodDate(semana)} — {formatPeriodDate(finSemana)}
+            </p>
+            {!esPeriodoActual && (
+              <Link
+                href="/admin"
+                className="rounded-lg px-2 py-1 text-xs font-medium text-gray-500 hover:text-gray-800"
+              >
+                Hoy
+              </Link>
+            )}
+            <Link
+              href={`/admin?semana=${siguiente.toISOString().slice(0, 10)}`}
+              className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              aria-label="Periodo siguiente"
+            >
+              →
+            </Link>
+          </div>
         </div>
         <span className="hidden rounded-xl bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 ring-1 ring-green-200 md:block">
-          Semana activa
+          {esPeriodoActual ? "Periodo activo" : "Periodo seleccionado"}
         </span>
       </div>
 
@@ -74,7 +126,7 @@ export default async function AdminDashboard() {
         <StatCard
           label="Pedidos"
           value={String(totalPedidos)}
-          sub="esta semana"
+          sub="en este periodo"
           icon={<CartIcon />}
           color="blue"
         />
@@ -136,7 +188,7 @@ export default async function AdminDashboard() {
             })}
             {pedidosPorSucursal.length === 0 && (
               <p className="py-6 text-center text-sm text-gray-400">
-                Sin pedidos esta semana.
+                Sin pedidos en este periodo.
               </p>
             )}
           </div>
